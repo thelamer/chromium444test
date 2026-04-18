@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Keyframe Decoder Test</title>
+</head>
+<body style="background: #000; color: #fff; text-align: center;">
+  <h2>1080p 4:4:4 Keyframe Test</h2>
+  
+  <canvas id="videoCanvas" width="1920" height="1080" 
+    style="max-width: 100%; border: 1px solid #333;"></canvas>
+  
+  <pre id="consoleDump" 
+    style="text-align: left; background: #111; padding: 15px; 
+    margin: 20px auto; max-width: 1920px; overflow-x: auto; 
+    border: 1px solid #444; color: #0f0; font-family: monospace;"></pre>
+
+  <script>
+    const consoleDump = document.getElementById('consoleDump');
+    const origLog = console.log;
+    const origError = console.error;
+
+    function writeToScreen(prefix, args) {
+      const msg = Array.from(args).map(arg => {
+        if (arg instanceof Error) return arg.message;
+        if (typeof arg === 'object') return JSON.stringify(arg);
+        return arg;
+      }).join(' ');
+      consoleDump.textContent += `[${prefix}] ${msg}\n`;
+    }
+
+    console.log = function() {
+      writeToScreen('LOG', arguments);
+      origLog.apply(console, arguments);
+    };
+    
+    console.error = function() {
+      writeToScreen('ERROR', arguments);
+      origError.apply(console, arguments);
+    };
+
+    async function testDecoder() {
+      console.log("Starting testDecoder script...");
+      console.log("User Agent:", navigator.userAgent);
+
+      const canvas = document.getElementById('videoCanvas');
+      const ctx = canvas.getContext('2d');
+      
+      console.log("Creating VideoDecoder instance...");
+      
+      const decoder = new VideoDecoder({
+        output: (frame) => {
+          console.log(
+            "Frame decoded successfully! Format:", 
+            frame.format, 
+            "Size:", 
+            frame.codedWidth, 
+            "x", 
+            frame.codedHeight
+          );
+          ctx.drawImage(frame, 0, 0);
+          frame.close(); 
+          console.log("Frame rendered to canvas and closed.");
+        },
+        error: (e) => console.error("Decoder error:", e)
+      });
+
+      const config = {
+        codec: 'avc1.42E01E', 
+        codedWidth: 1920,
+        codedHeight: 1080
+      };
+      
+      console.log("Calling decoder.configure() with:", config);
+      decoder.configure(config);
+      console.log("Decoder state after configure:", decoder.state);
+
+      try {
+        console.log("Fetching /keyframe_1080p_444.h264...");
+        const response = await fetch('/keyframe_1080p_444.h264');
+        const buffer = await response.arrayBuffer();
+        
+        console.log(
+          "Fetch complete. Buffer size:", 
+          buffer.byteLength, 
+          "bytes"
+        );
+        
+        console.log("Creating EncodedVideoChunk...");
+        const chunk = new EncodedVideoChunk({
+          type: 'key',
+          timestamp: 0,
+          data: buffer
+        });
+        console.log("Chunk created successfully.");
+        
+        console.log("Calling decoder.decode(chunk)...");
+        decoder.decode(chunk);
+        
+        console.log("Calling decoder.flush()...");
+        await decoder.flush();
+        console.log("Flush complete.");
+        
+      } catch (err) {
+        console.error("Failed to fetch or decode the keyframe:", err);
+      }
+    }
+    
+    testDecoder();
+  </script>
+</body>
+</html>
